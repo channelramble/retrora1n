@@ -12,7 +12,7 @@ mkdir ffmpeg && tar xf "$1" -C ffmpeg --strip-components 1 && cd ffmpeg
     --extra-ldflags="-nostdlib -Wl,-platform_version,ios,6.0,6.0 -Wl,-e,_main $out/libSystem.tbd" > configure.log
 # These are in the phone's libSystem, configure can't see that without an SDK for it.
 for name in ATANF ATAN2F CBRT CBRTF COSF ERF EXP2 EXP2F EXPF HYPOT LDEXPF LLRINT LLRINTF LOG2 LOG2F LRINT LRINTF POWF RINT ROUND ROUNDF SINF TRUNC TRUNCF; do
-    sed -i '' "s/#define HAVE_$name 0/#define HAVE_$name 1/" config.h
+    /usr/bin/sed -i '' "s/#define HAVE_$name 0/#define HAVE_$name 1/" config.h
 done
 make -j4 libavcodec/libavcodec.a libavutil/libavutil.a > make.log 2>&1 || { tail -20 make.log; exit 1; }
 cd "$out"
