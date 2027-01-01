@@ -151,6 +151,12 @@ def build(cache, offline, output, key, cellular=False, chosen=frozenset(extras.K
     for tool in ("xcrun", "codesign", "hdiutil"):
         if not shutil.which(tool):
             raise ValueError(f"missing tool: {tool}")
+    compiler = subprocess.run(["xcrun", "clang", "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+    if compiler.returncode and "need 'x86_64'" in compiler.stderr:  # Apple's tools for macOS 27 have no part for Intel any more
+        raise ValueError("this Python is made for Intel Macs, and Apple's tools don't work with it.\n"
+                         "Install the one from https://www.python.org/downloads/ and start this again")
+    if compiler.returncode:  # Xcode wants its license accepted, for example
+        raise ValueError(f"Apple's command line tools don't work:\n{compiler.stderr.strip()}")
     if not replace and (output.exists() or output.is_symlink()):
         raise FileExistsError(f"already exists: {output}")
     if output.is_relative_to(cache.resolve()):

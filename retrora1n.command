@@ -1,5 +1,9 @@
 #!/bin/bash
 set -u
+# In a Terminal opened with Rosetta, Apple's tools would run as Intel programs, and the newest ones can't.
+if [ "$(/usr/sbin/sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+    exec /usr/bin/arch -arm64 /bin/bash "$0" "$@"
+fi
 cd "$(dirname "$0")" || exit 1
 export PATH="/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:$PATH"
 
