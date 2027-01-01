@@ -17,6 +17,13 @@ WIFID_CHANGES = (
     (0x33C7C, "eef700f8", "cef708f9"),
 )
 
+# lockbot starts the services that a computer on the cable asks for. For some of them it becomes the user mobile, and root again
+# after that. Since iOS 8.3 a program that gives up root doesn't get it back (CVE-2015-1117), so after the first of them no
+# other service started any more. Now lockbot leaves root as its saved user and group: setregid(group, 0), setegid(group),
+# setreuid(user, 0), seteuid(user), and it ends if one of these fails. What it starts doesn't get the way back.
+LOCKBOT_CHANGES = ((0x148C, "b0b502af81b00d4604462846",
+                    "b0b502af04460d46284600214ff07f0c80df10d228464ff0b60c80df"
+                    "0bd2204600214ff07e0c80df05d220464ff0b70c80df00d2b0bdfede"),)
 NOP = bytes.fromhex("1f2003d5")
 ARM64_XPC_PATCHES = (
     (0x18074C9E4, bytes.fromhex("01040054"), NOP),
@@ -109,16 +116,22 @@ def patch_launchctl_file(path, backup=None):
     path.chmod(0o555)
     return message
 
-def patch_wifid(data):
+def _patch(data, changes, name):
     data = bytearray(data)
-    for offset, old, new in WIFID_CHANGES:
+    for offset, old, new in changes:
         old, new = bytes.fromhex(old), bytes.fromhex(new)
         page = _hashed_page(data, offset)
         if page is None or data[offset:offset + len(old)] != old:
-            raise ValueError("wifid is not the expected iOS 6.1.4 build")
+            raise ValueError(f"{name} is not the expected iOS 6.1.4 build")
         data[offset:offset + len(new)] = new
         _update_page_hash(data, page)
     return bytes(data)
+
+def patch_wifid(data):
+    return _patch(data, WIFID_CHANGES, "wifid")
+
+def patch_lockbot(data):
+    return _patch(data, LOCKBOT_CHANGES, "lockbot")
 
 def _be32(data, offset):
     return struct.unpack_from(">I", data, offset)[0]

@@ -584,6 +584,8 @@ def configure(inputs, stock, donor, release, ipsw, ffmpeg, key, cellular=False, 
     patch_locationd(stage)
     wifid = stage / "usr/sbin/wifid"
     wifid.write_bytes(d10_fixes.patch_wifid(wifid.read_bytes()))
+    lockbot = stage / "usr/libexec/lockbot"
+    lockbot.write_bytes(d10_fixes.patch_lockbot(lockbot.read_bytes()))
     closed_ports(stage)
     close_bluetooth(stage)
     ssh_key.lock(stage, ssh_key.public(key))
