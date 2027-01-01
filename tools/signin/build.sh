@@ -1,24 +1,27 @@
 #!/bin/bash
-# Tests what can be tested on a Mac, then builds the sign-in in the current folder: iOS 6's part (SkeuseSignIn.dylib),
-# iOS 10's part (skeuse_signin10), and what Apple's two services need here (libSkeuSEAkdShim.dylib, libSkeuSEAdidShim.dylib).
+# Tests what can be tested on a Mac, then builds the sign-in in the current folder: iOS 6's part (SkeuseSignIn.dylib), what keeps
+# iMessage and FaceTime signed in (SkeuseStaySignedIn.dylib), iOS 10's part (skeuse_signin10), and what Apple's two services need
+# here (libSkeuSEAkdShim.dylib, libSkeuSEAdidShim.dylib).
 set -euo pipefail
 src=$(cd "$(dirname "$0")" && pwd)
 od=$src/../ondevice
 
 xcrun clang -fobjc-arc -Wall -Wextra -Werror "$src/test_pages.m" -framework Foundation -o test_pages
 ./test_pages
-# -w because SkeuseSignIn.m is made for 32 bits
-for test in test_dialogs test_requests; do
+# -w because the additions are made for 32 bits
+for test in test_dialogs test_requests test_stay; do
     xcrun clang -fblocks -w "$src/$test.m" -framework Foundation -o $test
     ./$test
 done
 
-name=SkeuseSignIn
-xcrun clang -target armv7s-apple-ios6.0 -marm -O2 -fblocks -fno-stack-protector -D_FORTIFY_SOURCE=0 -Wall -Wextra -Werror \
-    -Wno-unused-parameter -Wno-incompatible-sysroot -c "$src/$name.m" -o "$name.o"
-# The programs that it loads into have what this uses. If anything is missing anyway, it doesn't load at all.
-xcrun ld -arch armv7s -platform_version ios 6.0 6.0 -dylib -undefined dynamic_lookup -bind_at_load -w \
-    -install_name "/Library/MobileSubstrate/DynamicLibraries/$name.dylib" -o "$name.dylib" "$name.o" "$od/tbd/libSystem.tbd"
+for name in SkeuseSignIn SkeuseStaySignedIn; do
+    xcrun clang -target armv7s-apple-ios6.0 -marm -O2 -fblocks -fno-stack-protector -D_FORTIFY_SOURCE=0 -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-incompatible-sysroot -c "$src/$name.m" -o "$name.o"
+    # The programs that it loads into have what this uses. If anything is missing anyway, it doesn't load at all.
+    xcrun ld -arch armv7s -platform_version ios 6.0 6.0 -dylib -undefined dynamic_lookup -bind_at_load -w \
+        -install_name "/Library/MobileSubstrate/DynamicLibraries/$name.dylib" -o "$name.dylib" "$name.o" "$od/tbd/libSystem.tbd"
+    codesign -f -s - "$name.dylib"
+done
 
 cc=(xcrun clang -target arm64-apple-ios10.0 -O1 -fblocks -fno-stack-protector -Wall -Wextra -Werror
     -Wno-unused-parameter -Wno-incompatible-sysroot)
@@ -37,6 +40,5 @@ for shim in AkdShim AdidShim; do
         -current_version 1 -o "$lib" "$shim.o" "$src"/tbd/{CoreFoundation,libobjc}.tbd "$od/tbd64/libSystem.tbd"
     codesign -f -s - "$lib"
 done
-codesign -f -s - "$name.dylib"
 codesign -f -s - --entitlements "$src/skeuse_signin10.ent.plist" skeuse_signin10
-codesign --verify "$name.dylib" skeuse_signin10 libSkeuSE{Akd,Adid}Shim.dylib
+codesign --verify SkeuseSignIn.dylib SkeuseStaySignedIn.dylib skeuse_signin10 libSkeuSE{Akd,Adid}Shim.dylib

@@ -268,10 +268,11 @@ def sign_in(stage, donor, owners):
     with tempfile.TemporaryDirectory() as work:
         subprocess.run(["bash", str(source / "build.sh")], cwd=work, check=True)
         for name in ("usr/libexec/skeuse_signin10", "usr/lib/libSkeuSEAkdShim.dylib", "usr/lib/libSkeuSEAdidShim.dylib",
-                     f"{TWEAKS}/SkeuseSignIn.dylib"):
+                     f"{TWEAKS}/SkeuseSignIn.dylib", f"{TWEAKS}/SkeuseStaySignedIn.dylib"):
             shutil.copyfile(Path(work) / Path(name).name, stage / name)
             (stage / name).chmod(0o755)
-    shutil.copyfile(source / "SkeuseSignIn.plist", stage / TWEAKS / "SkeuseSignIn.plist")
+    for loads_into in source.glob("Skeuse*.plist"):
+        shutil.copyfile(loads_into, stage / TWEAKS / loads_into.name)
     for job in source.glob("com.skeuse.*.plist"):
         shutil.copyfile(job, stage / JOBS / job.name)
     framework = "System/Library/PrivateFrameworks/AuthKit.framework"  # its texts are in there as well
