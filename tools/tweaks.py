@@ -132,6 +132,10 @@ def install(stage, owners, packages):
                 content = data.extractfile(member).read()
                 if path == "var/lib/webkit6/WebKit6Safari.dylib":
                     content = webkit6_fix.repair(content)
+                elif path == "Library/LaunchDaemons/com.victorlobe.iCloudMailFix.plist":
+                    # The helper ends when a connection breaks off at a bad moment. Nothing would start it again then, and iCloud
+                    # Mail wouldn't work until the next start of the phone.
+                    content = plistlib.dumps({**plistlib.loads(content), "KeepAlive": True})
                 put(target, content, mode, uid, gid)
                 sums += f"{hashlib.md5(content).hexdigest()}  {path}\n"
             else:
