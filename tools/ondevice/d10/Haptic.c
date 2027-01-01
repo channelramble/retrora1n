@@ -271,12 +271,12 @@ static int number(P n, int fallback) {
         value(n, 3, &v);
     return v;
 }
-// Settings > Sounds. The keyboard has its own switch, and is off until it's switched on.
+// Settings > Sounds. The keyboard and the digits of the passcode have their own switch. Both are on unless switched off.
 static int system_on, keys_on;
-static int setting(const char *key, int fallback) {
+static int setting(const char *key) {
     P (*copy)(P, P) = dlsym(RTLD_DEFAULT, "CFPreferencesCopyAppValue");
     P k = text(key), domain = text("com.skeuse.enhancements"), value = copy ? copy(k, domain) : 0;
-    int on = number(value, fallback);
+    int on = number(value, 1);
     CFRelease(k);
     CFRelease(domain);
     if (value)
@@ -289,8 +289,8 @@ static void read_settings(void) {
     if (refresh)
         refresh(domain);
     CFRelease(domain);
-    system_on = setting("systemHaptics", 1);
-    keys_on = setting("keyboardHaptics", 0);
+    system_on = setting("systemHaptics");
+    keys_on = setting("keyboardHaptics");
 }
 // A recording would have every tap in it, so Apple's engine is still while somebody records. A phone call doesn't count.
 // But with the phone at the ear, the app that is still open behind the call has nothing to tap for.

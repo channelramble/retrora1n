@@ -392,8 +392,8 @@ def haptic_switches(path):
     prefs = plistlib.loads(path.read_bytes())
     prefs["items"].append({"cell": "PSGroupCell", "label": "Haptics",
                            "footerText": "Taps from the Taptic Engine for controls and actions."})
-    for label, key, default in (("System Haptics", "systemHaptics", True), ("Keyboard Haptics", "keyboardHaptics", False)):
-        prefs["items"].append({"cell": "PSSwitchCell", "label": label, "key": key, "default": default,
+    for label, key in (("System Haptics", "systemHaptics"), ("Keyboard Haptics", "keyboardHaptics")):
+        prefs["items"].append({"cell": "PSSwitchCell", "label": label, "key": key, "default": True,
                                "defaults": "com.skeuse.enhancements", "PostNotification": "com.skeuse.haptic.settings"})
     path.write_bytes(plistlib.dumps(prefs, fmt=plistlib.FMT_BINARY))
 

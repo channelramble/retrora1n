@@ -235,7 +235,7 @@ You can repeat this at any time, only what is new gets copied then. But copied m
 - **Restarting:** turn the phone off with the slider, enter DFU mode and press **3**. If you have to force it off, wait half a minute after your last change. The phone writes everything down for good every 30 seconds, and whenever the screen turns on or off. What came after that can get lost.
 - **Home button:** choose how strong the click feels in **Settings > General > Home Button**.
 - **Dark mode:** **Settings > Dark Mode**, with a switch for everything and one for each app. It keeps the textures and the shine of iOS 6. Apps in the background are closed when you switch, so they start with the new look. Websites in Safari and the pictures in designed emails stay as they are.
-- **Haptics:** **Settings > Sounds**, at the end. *System Haptics* is for everything except the keyboard. *Keyboard Haptics* is off at first. While something records sound, nothing taps, so that you don't hear it in the recording.
+- **Haptics:** **Settings > Sounds**, at the end. *Keyboard Haptics* is for the keyboard and the digits of the passcode, *System Haptics* for everything else. Both are on at first. While something records sound, nothing taps, so that you don't hear it in the recording.
 - **Go back:** swipe from the left edge to the right, in apps with a back button at the top. Switch it off in **Settings > Skeuse** if an app doesn't get along with it. Safari's pages aren't part of it.
 - **More options** are in **Settings > Skeuse**.
 - **Passcode:** don't set one yet, [it doesn't survive a restart](#what-works).

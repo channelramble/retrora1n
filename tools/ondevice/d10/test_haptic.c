@@ -34,7 +34,7 @@ static struct {
     void (^work)(int);
     uint64_t state;
 } heard[64];
-static int names, starts, stops, system_wanted = 1, keys_wanted;
+static int names, starts, stops, system_wanted = -1, keys_wanted = -1; // -1: not chosen yet
 static P news[2], fields[2];
 uint64_t ticks(void) { return now; }
 uint64_t moment(uint64_t from, int64_t ns) { return now + ns * 24 / 1000; }
@@ -59,7 +59,8 @@ static U set_state_of(int token, uint64_t state) { return heard[token].state = s
 static P preference(P key, P domain) {
     char name[40];
     CFStringGetCString(key, name, sizeof name, 0x08000100);
-    return CFNumberCreate(0, 3, strcmp(name, "keyboardHaptics") ? &system_wanted : &keys_wanted);
+    int *wanted = strcmp(name, "keyboardHaptics") ? &system_wanted : &keys_wanted;
+    return *wanted < 0 ? 0 : CFNumberCreate(0, 3, wanted);
 }
 static int refresh_preferences(P domain) { return 1; }
 static int core_media(U sound, float seconds, P pattern) { return vibrate(0, pattern); }
@@ -247,6 +248,10 @@ static void gaps(void) {
 }
 static void switches(void) {
     settle();
+    post("key", -1);
+    check("nothing chosen yet: a key", taps(), 1, 1);
+    post("light", -1);
+    check("nothing chosen yet: a switch", taps(), 1, 1);
     keys_wanted = 0;
     post("settings", -1);
     post("key", -1), post("keyup", -1);
@@ -411,7 +416,6 @@ int main(void) {
         news[i] = text(i ? "call" : "recording"), fields[i] = text(i ? "active" : "state");
     get = get_property, set = set_property, startDevice = start_engine, stopDevice = stop_engine;
     actuator = 1, stream = 2, group = 3;
-    keys_wanted = 1;
     called = "mediaserverd";
     begin();
     check("it waits until mediaserverd is ready", names, 0, 0);
