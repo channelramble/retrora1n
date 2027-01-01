@@ -174,7 +174,7 @@ static void report(uint64_t t_start, int final) {
     char path[128], tmp[136];
     S.snprintf(path, sizeof path, OUT_DIR "/skeuse_prof.%s.%d.txt", S.getprogname(), S.getpid());
     S.snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    int fd = S.open(tmp, 0x601 , 0644);
+    int fd = S.open(tmp, 0x701 , 0644);
     if (fd < 0) return;
     write(fd, g_buf, g_len);
     close(fd);
@@ -209,7 +209,7 @@ __attribute__((constructor))
 static void skeuse_prof_init(void) {
 #define L(f, n) if (!(*(void **)&S.f = dlsym(RTLD_DEFAULT, n))) return
     L(open, "open"); L(getprogname, "getprogname");
-    int fd = S.open(FLAG_PATH, 0);
+    int fd = S.open(FLAG_PATH, 4 /* no waiting */);
     if (fd < 0) return;
     char want[256]; ssize_t n = read(fd, want, sizeof want - 1);
     close(fd);

@@ -4,5 +4,5 @@ targets: [ armv7s-ios ]
 install-name: /System/Library/PrivateFrameworks/MobileKeyBag.framework/MobileKeyBag
 exports:
   - targets: [ armv7s-ios ]
-    symbols: [ _MKBDeviceUnlockedSinceBoot, _MKBGetDeviceLockState ]
+    symbols: [ _MKBGetDeviceLockState ]
 ...

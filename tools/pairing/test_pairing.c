@@ -108,12 +108,11 @@ static int test_open(const char *path, int flags) { (void)path; return open(setu
 #undef open
 
 enum { NOBODY = -1, GONE = 3 };
-static int chip, unlocked_once, failed;
+static int chip, failed;
 static bool locks;              /* the phone, right when the question is answered */
 static long long asked, ended_at;
 static volatile int button, after, boxes, cancelled, seconds, ended;
 int MKBGetDeviceLockState(CFDictionaryRef options) { (void)options; return 0; }
-int MKBDeviceUnlockedSinceBoot(void) { return unlocked_once; }
 int skeuse_sep_lock_state(void) { return chip; }
 Box box_create(CFAllocatorRef allocator, CFTimeInterval timeout, CFOptionFlags flags, SInt32 *error, CFDictionaryRef texts) {
     (void)allocator, (void)timeout, (void)flags, (void)error;
@@ -356,13 +355,17 @@ int main(int count, char **argument) {
     }
     unlink(setup_file);
 
-    /* services for a computer that is paired already */
-    static const struct { int chip, unlocked_once, refused; } services[] = {
-        {0, 1, 0}, {3, 0, 0}, {1, 1, 0}, {2, 1, 0}, {1, 0, 1}, {-1, 0, 1}, {-1, -8, 0}};
-    for (int i = 0; i < 7; i++) {
-        chip = services[i].chip, unlocked_once = services[i].unlocked_once;
-        COUNT(service_refused() != NULL, services[i].refused);
-    }
+    /* services for a computer that is paired already. emu_test.py does the same with lockdownd itself */
+    for (chip = -2; chip < 6; chip++) COUNT(service_refused() != NULL, chip != UNLOCKED && chip != NO_PASSCODE);
+
+    static const struct { CFStringRef request; bool may; } requests[] = {
+        {CFSTR("QueryType"), true}, {CFSTR("GetValue"), true}, {CFSTR("ValidatePair"), true}, {CFSTR("StartSession"), true},
+        {CFSTR("StopSession"), true}, {CFSTR("Goodbye"), true}, {CFSTR("Pair"), true}, {CFSTR("StartService"), true},
+        {CFSTR("SetValue"), false}, {CFSTR("SaveValue"), false}, {CFSTR("RemoveValue"), false}, {CFSTR("Unpair"), false},
+        {CFSTR("Activate"), false}, {CFSTR("Deactivate"), false}, {CFSTR("EnterRecovery"), false}, {CFSTR("getvalue"), false},
+        {CFSTR("GetValue "), false}, {CFSTR(""), false}};
+    for (size_t i = 0; i < sizeof requests / sizeof *requests; i++) COUNT(harmless(requests[i].request), requests[i].may);
+    COUNT(harmless(kCFBooleanTrue), false);
 
     if (failed) return printf("%d checks of the pairing question failed\n", failed), 1;
     return puts("The pairing question works as planned."), 0;

@@ -3,7 +3,10 @@
  * On iOS 6 every computer that is plugged in while the phone is unlocked pairs without a question. From then on it gets the
  * backup, the photos and more, also later and while the phone is locked. This library is loaded into lockdownd, the service
  * that computers talk to over the cable. Until somebody taps "Trust" on the phone, lockdownd doesn't find the new
- * computer's record in its request. A computer that is already paired uses its old record and never comes here.
+ * computer's record in its request. A computer that is already paired uses its old record and isn't asked about.
+ *
+ * But while the phone is locked, no computer gets anything from it or changes anything on it, whether it's paired or not. The
+ * backup service writes files as root wherever it's told to. Who has the phone and its owner's Mac could take the passcode away.
  *
  * lockdownd refuses to pair while the phone is locked, but our kernel answers iOS 6's question for that with "unlocked", always.
  * So the library asks the Secure Enclave itself.
@@ -24,7 +27,7 @@ typedef struct __CFUserNotification *Box;                /* its header says that
 extern Box CFUserNotificationCreate(CFAllocatorRef, CFTimeInterval, CFOptionFlags, SInt32 *error, CFDictionaryRef);
 extern SInt32 CFUserNotificationReceiveResponse(Box, CFTimeInterval, CFOptionFlags *answer);
 extern SInt32 CFUserNotificationCancel(Box);
-extern int MKBGetDeviceLockState(CFDictionaryRef), MKBDeviceUnlockedSinceBoot(void);
+extern int MKBGetDeviceLockState(CFDictionaryRef);
 extern int skeuse_sep_lock_state(void);
 
 enum { UNLOCKED = 0, NO_PASSCODE = 3 };                 /* the Secure Enclave's answers */
@@ -49,7 +52,7 @@ static bool locked(void) {
  * there's nothing to protect yet. */
 static bool first_setup(void) {
     uint8_t bytes[8192];
-    int file = open("/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist", O_RDONLY);
+    int file = open("/private/var/mobile/Library/Preferences/com.apple.purplebuddy.plist", O_RDONLY | O_NONBLOCK);
     ssize_t size = file < 0 ? 0 : read(file, bytes, sizeof bytes);
     if (file >= 0) close(file);
     CFDataRef data = size > 0 ? CFDataCreate(NULL, bytes, size) : NULL;
@@ -127,9 +130,19 @@ __attribute__((noinline)) static CFStringRef pairing_refused(void) {
     return locked() ? CFSTR("PasswordProtected") : reason;
 }
 
-/* As in iOS 10: after a start, no computer gets anything before the passcode was entered once. */
+/* A service that has begun goes on when the phone locks itself, so a long backup isn't cut off. */
 static CFStringRef service_refused(void) {
-    return locked() && !MKBDeviceUnlockedSinceBoot() ? CFSTR("PasswordProtected") : NULL;
+    return locked() ? CFSTR("PasswordProtected") : NULL;
+}
+
+/* All other requests change something. With them a computer could make itself the phone's supervisor and then erase it, take the
+ * activation away or send it into recovery mode. "Pair" and "StartService" are refused further on. */
+static bool harmless(CFTypeRef request) {
+    const CFStringRef HARMLESS[] = {CFSTR("QueryType"), CFSTR("GetValue"), CFSTR("ValidatePair"), CFSTR("StartSession"),
+                                    CFSTR("StopSession"), CFSTR("Goodbye"), CFSTR("Pair"), CFSTR("StartService")};
+    for (size_t i = 0; i < sizeof HARMLESS / sizeof *HARMLESS; i++)
+        if (CFEqual(request, HARMLESS[i])) return true;
+    return false;
 }
 
 static void cable(bool plugged_in) {
@@ -143,11 +156,13 @@ static void cable(bool plugged_in) {
 }
 
 /* The calls in iOS 6.1.4's lockdownd where this steps in. */
-enum { PAIR_RECORD, PAIR_ERROR, SERVICE, SERVICE_ERROR, CALLS };
+enum { REQUEST, PAIR_RECORD, PAIR_ERROR, SERVICE, SPARE_KEY, SERVICE_ERROR, CALLS };
 static const struct { uint32_t address; uint8_t code[4]; } CALL[CALLS] = {
+    [REQUEST] = {0x150ea, {0x66, 0xf0, 0xb4, 0xec}},        /* CFDictionaryGetValue(request, "Request"): what is wanted */
     [PAIR_RECORD] = {0x15e82, {0x65, 0xf0, 0xe8, 0xed}},    /* "Pair": CFDictionaryGetValue(request, "PairRecord") */
     [PAIR_ERROR] = {0x15fce, {0x65, 0xf0, 0x46, 0xed}},     /* CFDictionarySetValue(answer, "Error", "MissingPairRecord") */
     [SERVICE] = {0x16634, {0x65, 0xf0, 0x0e, 0xea}},        /* "StartService": CFDictionaryGetValue(request, "Service") */
+    [SPARE_KEY] = {0x166c0, {0x65, 0xf0, 0xc8, 0xe9}},      /* "StartService": CFDictionaryGetValue(request, "EscrowBag") */
     [SERVICE_ERROR] = {0x172e2, {0x64, 0xf0, 0xbc, 0xeb}},  /* CFDictionarySetValue(answer, "Error", "MissingService") */
 };
 static enum { OTHER_PROGRAM, LOCKDOWND, UNKNOWN_LOCKDOWND } program;
@@ -171,14 +186,35 @@ static int lock_state(CFDictionaryRef options) {
     return program == OTHER_PROGRAM ? MKBGetDeviceLockState(options) : program == UNKNOWN_LOCKDOWND || locked();
 }
 
-static const void *get_value(CFDictionaryRef dictionary, const void *key) {
+/* What lockdownd knows about the other side. Programs on the phone ask it for changes as well, and they may. */
+struct connection { uint32_t unused[2]; enum { CABLE, NETWORK, PROGRAM_ON_THE_PHONE } from; };
+
+__attribute__((used)) static const void *get_value(CFDictionaryRef dictionary, const void *key, const struct connection *other_side) {
     const void *back = __builtin_return_address(0), *value = CFDictionaryGetValue(dictionary, key);
-    CFStringRef reason = !value ? NULL : called_from(PAIR_RECORD, back) ? pairing_refused() :
-                         called_from(SERVICE, back) ? service_refused() : NULL;
+    if (!value) return NULL;
+    if (called_from(REQUEST, back)) {
+        if (other_side->from == PROGRAM_ON_THE_PHONE || harmless(value) || !locked()) return value;
+        /* Now lockdownd takes it for a request for a service, and then doesn't find the service's name. */
+        pthread_setspecific(refusal, CFSTR("PasswordProtected"));
+        return CFSTR("StartService");
+    }
+    /* A computer sends a spare key along, with which a service can open the phone's key bag. Services only start while it's open anyway, and
+     * if it locks itself just then, it stays locked. */
+    if (called_from(SPARE_KEY, back)) return NULL;
+    CFStringRef reason = called_from(PAIR_RECORD, back) ? pairing_refused() : called_from(SERVICE, back) ? service_refused() : NULL;
     if (!reason) return value;
     pthread_setspecific(refusal, reason);
     return NULL;
 }
+
+/* lockdownd keeps the connection in r10 where it reads the request. */
+#ifdef __arm__
+__attribute__((naked)) static const void *get_value_for(CFDictionaryRef dictionary, const void *key) {
+    __asm__("mov r2, r10\n\tb _get_value");
+}
+#else
+static const void *get_value_for(CFDictionaryRef dictionary, const void *key) { return get_value(dictionary, key, NULL); }
+#endif
 
 static void set_value(CFMutableDictionaryRef dictionary, const void *key, const void *value) {
     const void *back = __builtin_return_address(0);
@@ -198,7 +234,7 @@ static void post(CFNotificationCenterRef center, CFStringRef name, const void *o
 
 __attribute__((used, section("__DATA,__interpose"))) static const struct { const void *new, *old; } REPLACED[] = {
     {(const void *)lock_state, (const void *)MKBGetDeviceLockState},
-    {(const void *)get_value, (const void *)CFDictionaryGetValue},
+    {(const void *)get_value_for, (const void *)CFDictionaryGetValue},
     {(const void *)set_value, (const void *)CFDictionarySetValue},
     {(const void *)post, (const void *)CFNotificationCenterPostNotification},
 };

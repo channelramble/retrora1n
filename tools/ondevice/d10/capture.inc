@@ -37,7 +37,7 @@ static void trouble(const char *format, ...) {
     va_start(list, format);
     int length = vsnprintf(line, sizeof line, format, list), file;
     va_end(list);
-    if (length > 0 && (file = open(CAMERA_LOG, O_WRONLY | O_CREAT | O_APPEND, 0644)) >= 0) {
+    if (length > 0 && (file = open(CAMERA_LOG, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0644)) >= 0) {
         if (write(file, line, length < (int)sizeof line ? length : (int)sizeof line - 1) < 0) {}
         close(file);
     }

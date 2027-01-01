@@ -337,7 +337,37 @@ static int my_MKBGetDeviceLockState(void *opts) {
 
 static signed char my_passcode_set(void *self, void *cmd) {
     (void)self; (void)cmd;
-    return passcode_is_set(skeuse_sep_lock_state(), "/private/var/mobile/Library/Preferences/com.skeuse.passcode");
+    return passcode_is_set(skeuse_sep_lock_state(), "/private/var/mobile/Library/Preferences/com.skeuse.passcode", "/private/var/db/skeuse.passcode");
+}
+
+/* While there's a passcode, the settings that skip the lock count as missing, in whatever file they are. And the first setup was long ago,
+ * also if a file or lockdownd says something else: it would come up in place of the lock screen. */
+extern unsigned char CFStringGetCString(const void *, char *, long, uint32_t);
+static unsigned char (*orig_setting)(const void *, const void *, unsigned char *);
+static unsigned char my_setting(const void *key, const void *program, unsigned char *exists) {
+    enum { UTF8 = 0x08000100 };
+    char name[32];
+    if (!CFStringGetCString(key, name, sizeof name, UTF8) || !skips_the_lock(name) || !my_passcode_set(0, 0))
+        return orig_setting(key, program, exists);
+    if (!strcmp(name, "SBLanguageRestart") && orig_setting(key, program, 0)) {
+        /* The language was changed. A picture of the old screen still lies above everything, and Apple only takes it away if this is true. */
+        void (*picture_away)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "BKSDisplayServicesTearDownPersistentScreenSnapshot");
+        if (picture_away)
+            picture_away();
+    }
+    if (exists)
+        *exists = 0;
+    return 0;
+}
+
+static signed char (*orig_needs_setup)(void);
+static signed char my_needs_setup(void) {
+    return !my_passcode_set(0, 0) && orig_needs_setup();
+}
+
+static signed char (*orig_not_activated)(void *, void *);
+static signed char my_not_activated(void *self, void *cmd) {
+    return orig_not_activated(self, cmd) && !my_passcode_set(0, 0);
 }
 
 static signed char my_passcode_locked(void *self, void *cmd) {
@@ -347,7 +377,7 @@ static signed char my_passcode_locked(void *self, void *cmd) {
 
 static void hook_passcode_objc(void) {
     static void *(*getCls)(const char *), *(*selReg)(const char *), *(*getMeth)(void *, void *), *(*setImp)(void *, void *);
-    static unsigned char done[5];
+    static unsigned char done[6];
     static int ready;
     if (!ready) {
         getCls = (void *(*)(const char *))dlsym(RTLD_DEFAULT, "objc_getClass");
@@ -357,18 +387,22 @@ static void hook_passcode_objc(void) {
         ready = 1;
     }
     if (!getCls || !selReg || !getMeth || !setImp) return;
-    const struct { const char *cls, *sel; void *imp; } hooks[] = {
-        { "MCProfileConnection", "isPasscodeSet", (void *)my_passcode_set },
-        { "SBDeviceLockController", "isPasswordProtected", (void *)my_passcode_set },
-        { "SBDeviceLockController", "isPasscodeLocked", (void *)my_passcode_locked },
-        { "SBDeviceLockController", "deviceIsPasscodeLocked", (void *)my_passcode_locked },
-        { "SBDeviceLockController", "isPasscodeLockedOrBlocked", (void *)my_passcode_locked },
+    const struct { const char *cls, *sel; void *imp, *orig; } hooks[] = {
+        { "MCProfileConnection", "isPasscodeSet", (void *)my_passcode_set, 0 },
+        { "SBDeviceLockController", "isPasswordProtected", (void *)my_passcode_set, 0 },
+        { "SBDeviceLockController", "isPasscodeLocked", (void *)my_passcode_locked, 0 },
+        { "SBDeviceLockController", "deviceIsPasscodeLocked", (void *)my_passcode_locked, 0 },
+        { "SBDeviceLockController", "isPasscodeLockedOrBlocked", (void *)my_passcode_locked, 0 },
+        { "SBLockdownManager", "brickedDevice", (void *)my_not_activated, &orig_not_activated },
     };
     for (unsigned i = 0; i < sizeof hooks / sizeof hooks[0]; i++) {
         if (done[i]) continue;
         void *c = getCls(hooks[i].cls);
         void *m = c ? getMeth(c, selReg(hooks[i].sel)) : NULL;
-        if (m) { setImp(m, hooks[i].imp); done[i] = 1; }
+        if (!m) continue;
+        void *was = setImp(m, hooks[i].imp);
+        if (hooks[i].orig) *(void **)hooks[i].orig = was;
+        done[i] = 1;
     }
 }
 
@@ -634,8 +668,10 @@ static void hook_fp_trace(void) {
 __attribute__((constructor))
 static void skeuse_sbfix_init(void) {
     const char *n = getprogname();
-    if (!n || access("/private/var/tmp/skeuse_no_sbfix", F_OK) == 0)
+    if (!n)
         return;
+    /* A file in a folder for everybody could turn this off once. Any app can put one there, and whether the iPhone has a passcode
+     * is asked in here too. */
     if (strcmp(n, "absinthed") == 0 || strcmp(n, "fairplayd.N41") == 0) {
         hook_fp_trace();
         return;
@@ -703,6 +739,12 @@ static void skeuse_sbfix_init(void) {
                 if (!orig_MKBGetDeviceLockState)
                     orig_MKBGetDeviceLockState = (int (*)(void *))dlsym(RTLD_DEFAULT, "MKBGetDeviceLockState");
                 ptrs[j] = (void *)my_MKBGetDeviceLockState;
+            } else if (!strcmp(name, "_CFPreferencesGetAppBooleanValue")) {
+                *(void **)&orig_setting = dlsym(RTLD_DEFAULT, name + 1);
+                if (orig_setting) ptrs[j] = (void *)my_setting;
+            } else if (!strcmp(name, "_PSSetupAssistantNeedsToRun")) {
+                *(void **)&orig_needs_setup = dlsym(RTLD_DEFAULT, name + 1);
+                if (orig_needs_setup) ptrs[j] = (void *)my_needs_setup;
             }
         }
     }

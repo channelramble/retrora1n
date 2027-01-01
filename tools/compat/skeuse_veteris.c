@@ -87,9 +87,9 @@ __attribute__((constructor))
 static void skeuse_veteris_tweaks(void) {
     if (!is_vet()) return;
     int (*op)(const char *, int, ...) = (int (*)(const char *, int, ...))dlsym(RTLD_DEFAULT, "open");
-    if (op) { int fd = op("/private/var/tmp/skeuse_no_veteris_tweaks", 0); if (fd >= 0) { close(fd); return; } }
+    if (op) { int fd = op("/private/var/tmp/skeuse_no_veteris_tweaks", 4 /* no waiting */); if (fd >= 0) { close(fd); return; } }
     setenv("CFLOG_FORCE_STDERR", "1", 1);
-    if (op) { int fd = op("/private/var/tmp/skeuse_veteris_stderr.log", 0x0209, 0666); if (fd >= 0) { dup2(fd, 2); close(fd); } }
+    if (op) { int fd = op("/private/var/tmp/skeuse_veteris_stderr.log", 0x030D /* and no link, no waiting */, 0666); if (fd >= 0) { dup2(fd, 2); close(fd); } }
     static const char *const libs[] = { "/Library/MobileSubstrate/MobileSubstrate.dylib",
         "/Library/MobileSubstrate/DynamicLibraries/VeterisAuth.dylib",
         "/Library/MobileSubstrate/DynamicLibraries/VeterisHelper.dylib", NULL };
@@ -187,9 +187,9 @@ static void skeuse_installd_tweaks(void) {
     const char *n = getprogname();
     if (!n || strcmp(n, "installd")) return;
     int (*op)(const char *, int, ...) = (int (*)(const char *, int, ...))dlsym(RTLD_DEFAULT, "open");
-    if (op) { int fd = op("/private/var/tmp/skeuse_no_appsync", 0); if (fd >= 0) { close(fd); return; } }
+    if (op) { int fd = op("/private/var/tmp/skeuse_no_appsync", 4); if (fd >= 0) { close(fd); return; } }
     setenv("CFLOG_FORCE_STDERR", "1", 1);
-    if (op) { int fd = op("/private/var/tmp/skeuse_installd_stderr.log", 0x0209, 0666); if (fd >= 0) { dup2(fd, 2); close(fd); } }
+    if (op) { int fd = op("/private/var/tmp/skeuse_installd_stderr.log", 0x030D, 0666); if (fd >= 0) { dup2(fd, 2); close(fd); } }
 
     static const char *const libs[] = { "/Library/Frameworks/CydiaSubstrate.framework/CydiaSubstrate",
         "/Library/MobileSubstrate/MobileSubstrate.dylib",
@@ -211,7 +211,7 @@ static int cpufix_on(void) {
         g_cpufix = n && !strcmp(n, "installd");
         if (g_cpufix) {
             int (*op)(const char *, int, ...) = (int (*)(const char *, int, ...))dlsym(RTLD_DEFAULT, "open");
-            if (op) { int fd = op("/private/var/tmp/skeuse_no_cpufix", 0); if (fd >= 0) { close(fd); g_cpufix = 0; } }
+            if (op) { int fd = op("/private/var/tmp/skeuse_no_cpufix", 4); if (fd >= 0) { close(fd); g_cpufix = 0; } }
         }
     }
     return g_cpufix;

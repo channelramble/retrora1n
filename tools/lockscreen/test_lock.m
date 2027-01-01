@@ -69,12 +69,13 @@ static void set_aside(int value) {
 - (void)lockAfterCall { came_back++; screen = 1; set_aside(0); }
 @end
 
-static int tried, uncounted;
+static int tried, uncounted, grace;
 @interface SBDeviceLockController : NSObject @end
 @implementation SBDeviceLockController
 + (id)sharedController { static id one; return one = one ?: [self new]; }
 - (BOOL)isDeviceLocked { return locked; }
 - (BOOL)isBlocked { return blocked; }
+- (int)_getGracePeriod { return grace; }
 - (BOOL)attemptDeviceUnlockWithPassword:(id)code appRequested:(BOOL)for_app { tried++; uncounted += for_app; return code == @"right"; }
 @end
 
@@ -109,7 +110,7 @@ static void nothing_left(void) {
 }
 
 int main(void) {
-    CHECK(told && try_code && fill_box && !waiting);
+    CHECK(told && try_code && fill_box && without_code && !waiting);
 
     // A call that the Phone app ends properly
     call_from_lock_screen();
@@ -174,6 +175,13 @@ int main(void) {
     blocked = 1;
     CHECK(![lock attemptDeviceUnlockWithPassword:@"right" appRequested:0] && ![lock attemptDeviceUnlockWithPassword:@"right" appRequested:1]);
     CHECK(tried == 3);
+
+    // What Settings offers stays as it is
+    int const times[][2] = {{0, 0}, {60, 60}, {300, 300}, {900, 900}, {3600, 3600}, {14400, 14400}, {14401, 14400}, {2147483647, 14400}, {-1, -1}};
+    for (int i = 0; i < 9; i++) {
+        grace = times[i][0];
+        CHECK([lock _getGracePeriod] == times[i][1]);
+    }
 
     id box = [SBUserNotificationAlert new], names = objc_getClass("NSDictionary");
     id own = [names dictionaryWithObjectsAndKeys:@"yes", @"AlertTopMost", @"Text", @"AlertHeader", (id)0];

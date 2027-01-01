@@ -76,7 +76,7 @@ static void sk_log_line(const char *line) {
     long (*wr)(int, const void *, unsigned long) = (long (*)(int, const void *, unsigned long))dlsym(RTLD_DEFAULT, "write");
     if (!op || !wr) return;
     for (int i = 0; i < n; i++) {
-        int fd = op(paths[i], 0x0209 , 0666);
+        int fd = op(paths[i], 0x030D /* appends; no link, no waiting */, 0666);
         struct stat s;
         if (fd >= 0) { if (!fstat(fd, &s) && s.st_size > 64 * 1024) ftruncate(fd, 0); wr(fd, line, strlen(line)); close(fd); }
     }

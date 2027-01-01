@@ -1,4 +1,4 @@
-// Closes three gaps in the lock screen. Apple closed the first two in later versions of iOS, the third comes with iOS 10's programs.
+// Closes four gaps in the lock screen. Apple closed the first two in later versions of iOS, the third comes with iOS 10's programs.
 //
 // SpringBoard puts the lock aside for a call and waits until the Phone app says that it's over. If no call comes up at all, or
 // FaceTime fails, nobody says so, and the Phone app stays open with everybody's numbers. Here the lock comes back by itself.
@@ -7,6 +7,9 @@
 //
 // iOS 10's programs give a message box extra texts for the lock screen. iOS 6 doesn't know those: the box would be empty there, and
 // its buttons work without the code. So it waits until the phone is unlocked.
+//
+// How long the phone stays open without the code is in a file that every program on the phone can write. So it's four hours at most,
+// the longest time that Settings offers.
 //
 // It's built without an iOS SDK, so this declares what it uses.
 #include "lock_logic.h"
@@ -44,6 +47,7 @@ extern void NSLog(id, ...);
 - (BOOL)isLocked;
 - (BOOL)isBlocked;
 - (void)lockAfterCall;
+- (int)_getGracePeriod;
 @end
 
 #define PUT_ASIDE "com.apple.springboard.lockinterrupted"
@@ -88,6 +92,13 @@ static void keep_below_lock(id box, SEL command, id content, int flags) {
     fill_box(box, command, content, flags);
 }
 
+static int (*without_code)(id, SEL);
+static int not_for_ever(id lock, SEL command) {
+    enum { FOUR_HOURS = 4 * 60 * 60 };
+    int seconds = without_code(lock, command);
+    return seconds < FOUR_HOURS ? seconds : FOUR_HOURS;
+}
+
 static void replace(const char *class, SEL selector, const char *types, void *with, void *original) {
     Method method = class_getInstanceMethod(objc_getClass(class), selector);
     if (method && !strcmp(method_getTypeEncoding(method), types))
@@ -97,6 +108,7 @@ static void replace(const char *class, SEL selector, const char *types, void *wi
 __attribute__((constructor)) static void start(void) {
     replace("SBDeviceLockController", @selector(attemptDeviceUnlockWithPassword:appRequested:), "c16@0:4@8c12", count_every_code, &try_code);
     replace("SBUserNotificationAlert", @selector(updateWithMessage:requestFlags:), "v16@0:4@8i12", keep_below_lock, &fill_box);
+    replace("SBDeviceLockController", @selector(_getGracePeriod), "i8@0:4", not_for_ever, &without_code);
     if (!notify_register_check(PUT_ASIDE, &token))
         CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), 0, changed, @PUT_ASIDE, 0, 4);
 }

@@ -253,7 +253,7 @@ iOS 6 is from 2013. This build closes many of its known holes, but it can't make
 
 **If someone has your phone**
 - **They can read everything on it.** iOS 6 doesn't encrypt your data here, not even saved passwords, with or without a passcode. It takes a computer and some knowledge. Don't keep anything on the phone that has to stay secret. Encryption is [planned](#plans).
-- **Over the cable,** a new computer only gets in after you tap **Trust** on the phone, and never while the phone is locked. SSH only opens with the key in the folder `inputs/ssh`. Whoever has that folder and your phone can read everything too, so never pass it on.
+- **Over the cable,** a new computer only gets in after you tap **Trust** on the phone. While the phone is locked, Finder and programs like it get nothing, not even on a computer you trust. So unlock the phone before a backup or a sync begins, and for a long one set **Settings > General > Auto-Lock** to *Never*. SSH only opens with the key in the folder `inputs/ssh`. Whoever has that folder and your phone can read everything too, so never pass it on.
 - **Anyone who picks it up can use it,** because [a passcode doesn't survive a restart yet](#what-works). If you set one anyway: wrong codes always count, and the lock comes back by itself if a call from there fails. In **Settings > General > Passcode Lock**, choose *Immediately*, and turn off *Siri*, *Passbook* and *Reply with Message* for the lock screen. Two things always work without the code: the camera, which only shows the pictures just taken, and calling back a missed call.
 - **Never use *Erase Data* or *Erase All Content and Settings*.** They would also wipe what iOS 6 needs on this iPhone, and you'd have to install it again.
 
@@ -270,7 +270,7 @@ iOS 6 is from 2013. This build closes many of its known holes, but it can't make
 - **FaceTime:** only take calls from people you know.
 
 **Apps and passwords**
-- Apps aren't locked into their own area like on a normal iPhone. A bad app or tweak can read everything, so only install what you trust.
+- Apps aren't locked into their own area like on a normal iPhone. A bad app or tweak can read everything and switch the lock off, so only install what you trust.
 - Use an app-specific password where you can. Leave online banking and your most important passwords to another device.
 
 ## Problems
@@ -287,6 +287,7 @@ iOS 6 is from 2013. This build closes many of its known holes, but it can't make
 - **"could not open the phone's storage":** the phone needs iOS 15 without a passcode.
 - **The phone refuses your passcode after a restart:** that's a bug, so don't keep trying. Your data is still there: the key in `inputs/ssh` opens the phone over the cable, see [Command line](#command-line).
 - **"iPhone is disabled", also after a restart:** iOS 6 does that after 11 wrong passcodes, for good. Your data is still there: the key in `inputs/ssh` opens the phone over the cable, see [Command line](#command-line).
+- **Finder can't connect to the iPhone, or a sync stops:** the phone is probably locked. Unlock it, and Finder tries again by itself.
 - **The phone is slow, or the screen is darker than usual:** maybe it protects itself because it's hot, or because its battery is cold. The file `/private/var/log/skeuse_heat.log` on the phone says since when, and what it limits. If the protection is wrong, you can switch it off for good. [Open the phone over the cable](#command-line) and type `launchctl unload -w /System/Library/LaunchDaemons/com.skeuse.heat.plist`.
 - **An app or tweak crashes the home screen:** remove it in Cydia. Install tweaks one at a time, so you know which one it was.
 - **Something else:** the logs in `inputs/ipsw/logs` say more. Before you show them to anyone, remove serial numbers, other long numbers and your Mac's user name. Please don't report problems with this fork to the original project or to Skeuse.

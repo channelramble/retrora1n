@@ -93,7 +93,7 @@ static int w_end(void *fb) {
     int r = S.end(fb);
     rec(t, EV_END, (uint32_t)r, 0, (uint32_t)(S.mach_absolute_time() - t));
     if (g_on && ++nend % 30 == 0) {
-        int fd = S.open(FLAG_PATH ".dump", 0);
+        int fd = S.open(FLAG_PATH ".dump", 4 /* no waiting */);
         if (fd >= 0) { close(fd); g_on = 0; dump(); }
     }
     return r;
@@ -176,7 +176,7 @@ __attribute__((constructor))
 static void skeuse_swaptrace_init(void) {
 #define L(f, n) if (!(*(void **)&S.f = dlsym(RTLD_DEFAULT, n))) return
     L(open, "open"); L(getprogname, "getprogname");
-    int fd = S.open(FLAG_PATH, 0);
+    int fd = S.open(FLAG_PATH, 4);
     if (fd < 0) return;
     close(fd);
     const char *me = S.getprogname();

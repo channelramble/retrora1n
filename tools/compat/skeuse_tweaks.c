@@ -14,12 +14,16 @@ typedef const void *CFTypeRef;
 #define TDIR "/Library/MobileSubstrate/DynamicLibraries"
 void skeuse_ms_patch_msh(void);
 
+/* Every app can put something into this folder, and root's programs write there as well: no link leads them to another file, and
+ * nothing makes them wait. */
+#define LOG_FLAGS (O_WRONLY | O_CREAT | O_NOFOLLOW | O_NONBLOCK)
+
 static void tlog(const char *fmt, const char *a, const char *b) {
     char t[400]; int n = snprintf(t, sizeof t, "%s[%d] ", getprogname() ? getprogname() : "?", (int)getpid());
     n += snprintf(t + n, sizeof t - n, fmt, a ? a : "", b ? b : "");
     if (n > (int)sizeof t - 1) n = sizeof t - 1;
     t[n++] = '\n';
-    int fd = open("/private/var/tmp/skeuse_tweaks.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    int fd = open("/private/var/tmp/skeuse_tweaks.log", LOG_FLAGS | O_APPEND, 0666);
     struct stat s;
     if (fd >= 0) { if (!fstat(fd, &s) && s.st_size > 64 * 1024) ftruncate(fd, 0); write(fd, t, n); close(fd); }
 }
@@ -110,7 +114,7 @@ static void *clear_marker(void *a) { (void)a; sleep(20); unlink(g_marker); retur
 
 static int skipped(const char *name) {
     if (!strcmp(name, "MobileSafety")) return 1;
-    int fd = open("/private/var/tmp/skeuse_tweaks_skip", O_RDONLY); if (fd < 0) return 0;
+    int fd = open("/private/var/tmp/skeuse_tweaks_skip", O_RDONLY | O_NONBLOCK); if (fd < 0) return 0;
     char b[1024]; long n = read(fd, b, sizeof b - 1); close(fd); if (n <= 0) return 0;
     b[n] = 0; size_t l = strlen(name);
     for (char *p = b; p && *p; ) {
@@ -127,8 +131,8 @@ __attribute__((constructor))
 static void skeuse_tweaks_init(void) {
     const char *prog = getprogname();
     if (!prog || !strcmp(prog, "launchd") || !strcmp(prog, "launchctl") || !strcmp(prog, "sshd")) return;
-    /* Wrong codes count and the lock comes back after a failed call: neither the switch for tweaks nor safe mode turns that off. */
-    if (!strcmp(prog, "SpringBoard") && !skipped("SkeuseLockScreen") && !dlopen(TDIR "/SkeuseLockScreen.dylib", RTLD_NOW | RTLD_GLOBAL))
+    /* Wrong codes count and the lock comes back after a failed call: no switch, no list and no safe mode turns that off. */
+    if (!strcmp(prog, "SpringBoard") && !dlopen(TDIR "/SkeuseLockScreen.dylib", RTLD_NOW | RTLD_GLOBAL))
         tlog("FAILED SkeuseLockScreen: %s", dlerror(), "");
     extern int skeuse_enh_disabled(const char *key, const char *tmp_off);
     if (skeuse_enh_disabled("tweaks", "/private/var/tmp/skeuse_no_tweaks") || access(TDIR "/../skeuse_no_tweaks", F_OK) == 0 || access("/tmp/.MSSafeMode", F_OK) == 0) return;
@@ -157,12 +161,12 @@ static void skeuse_tweaks_init(void) {
     if (!nw) return;
 
     snprintf(g_marker, sizeof g_marker, "/private/var/tmp/skeuse_tweaks_loading.%s", prog);
-    int strikes = 0, fd = open(g_marker, O_RDONLY);
+    int strikes = 0, fd = open(g_marker, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd >= 0) { char c = 0; if (read(fd, &c, 1) == 1) strikes = c - '0'; close(fd); }
     struct stat sb;
     if (strikes && (stat(g_marker, &sb) || time(NULL) - sb.st_mtime > 25)) strikes = 0;
     if (strikes >= 3) { tlog("SAFE MODE: died %s times right after loading tweaks; loading none", "twice", ""); unlink(g_marker); return; }
-    fd = open(g_marker, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    fd = open(g_marker, LOG_FLAGS | O_TRUNC, 0666);
     if (fd >= 0) { char c = '0' + strikes + 1; write(fd, &c, 1); close(fd); }
     atexit(rm_marker);
     pthread_t th; if (!pthread_create(&th, NULL, clear_marker, NULL)) pthread_detach(th);

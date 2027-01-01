@@ -36,7 +36,7 @@
 static int g_fd = -1, g_all;
 
 static int log_open(const char *path) {     /* only for the modem service itself and root */
-    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0600);
     if (fd >= 0) fchmod(fd, 0600);
     return fd;
 }

@@ -11,7 +11,7 @@ static void glrb_log(const char *fmt, unsigned a, unsigned b, unsigned c, unsign
     static int n; if (n >= 80 || access("/private/var/tmp/skeuse_no_glrblog", F_OK) == 0) return; n++;
     char t[200]; int k = snprintf(t, sizeof t, "pid=%d ", (int)getpid()); k += snprintf(t + k, sizeof t - k, fmt, a, b, c, d);
     if (k < (int)sizeof t - 1) t[k++] = '\n';
-    int fd = open("/private/var/tmp/skeuse_glrb.log", O_WRONLY | O_CREAT | O_APPEND, 0666); if (fd >= 0) { write(fd, t, k); close(fd); }
+    int fd = open("/private/var/tmp/skeuse_glrb.log", O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0666); if (fd >= 0) { write(fd, t, k); close(fd); }
 }
 
 struct mach_header;

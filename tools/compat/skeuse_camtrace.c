@@ -18,7 +18,7 @@ static void clog(const char *fmt, const char *a, long b, long c) {
     n += snprintf(t + n, sizeof t - n, fmt, a ? a : "", b, c);
     if (n > (int)sizeof t - 1) n = sizeof t - 1;
     t[n++] = '\n';
-    int fd = open("/private/var/tmp/skeuse_camtrace.log", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    int fd = open("/private/var/tmp/skeuse_camtrace.log", O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0666);
     if (fd >= 0) { write(fd, t, n); close(fd); }
 }
 static const char *desc(id o) {

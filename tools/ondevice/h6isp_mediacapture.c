@@ -33,7 +33,9 @@ extern int pthread_join(pthread_t t, void **ret);
 
 #define O_RDONLY     0x0000
 #define O_WRONLY     0x0001
+#define O_NONBLOCK   0x0004
 #define O_APPEND     0x0008
+#define O_NOFOLLOW   0x0100
 #define O_CREAT      0x0200
 #define SEEK_SET     0
 #define SEEK_END     2
@@ -165,7 +167,7 @@ static void h6log(const char *fmt, ...) {
     if (g_log_fd < 0) {
         g_log_fd = open(H6_LOG_PATH, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (g_log_fd < 0) {
-            g_log_fd = open("/private/var/tmp/skeuse_h6isp.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
+            g_log_fd = open("/private/var/tmp/skeuse_h6isp.log", O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0644);
         }
     }
     if (g_log_fd >= 0) {

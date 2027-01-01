@@ -87,7 +87,7 @@ static void dlog(const char *fmt, ...) {
     char b[200]; va_list ap; va_start(ap, fmt); int n = vsnprintf(b, sizeof b, fmt, ap); va_end(ap);
     if (n <= 0) return;
     if (n >= (int)sizeof b) n = sizeof b - 1;
-    int fd = open("/private/var/tmp/skeuse_h264dec.log", O_WRONLY | O_CREAT | O_APPEND, 0644);
+    int fd = open("/private/var/tmp/skeuse_h264dec.log", O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0644);
     if (fd >= 0) { write(fd, b, n); close(fd); }
 }
 
